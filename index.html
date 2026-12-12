@@ -1,0 +1,430 @@
+```html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Anillo Paraboloide Hiperbólico (10%) - Vista Despejada</title>
+    <!-- Tailwind CSS para estilos limpios -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- OrbitControls para rotación, zoom y paneo -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #060911;
+            font-family: 'Inter', sans-serif;
+            user-select: none;
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+            touch-action: none;
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: rgba(255, 255, 255, 0.16);
+            height: 5px;
+            border-radius: 999px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 15px;
+            height: 15px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            box-shadow: 0 0 8px rgba(56, 189, 248, 0.75);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Lienzo 3D ocupando el 100% de la pantalla sin ningún obstáculo en el centro -->
+    <div id="canvas-container"></div>
+
+    <!-- Etiqueta minimalista en esquina superior izquierda (no tapa el modelo) -->
+    <div class="fixed top-3 left-3 z-10 pointer-events-none">
+        <div class="bg-slate-900/65 backdrop-blur-md border border-slate-700/50 rounded-full px-3.5 py-1.5 flex items-center gap-2 shadow-lg">
+            <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+            <span class="text-xs font-semibold text-slate-100 tracking-wide">Borde Paraboloide (10%)</span>
+        </div>
+    </div>
+
+    <!-- Píldora de controles compacta y plegable en la esquina inferior derecha -->
+    <div class="fixed bottom-3 right-3 z-20 flex flex-col items-end gap-2">
+        
+        <!-- Panel desplegable compacto -->
+        <div id="controls-panel" class="w-64 bg-slate-900/80 backdrop-blur-md border border-slate-700/60 rounded-2xl p-3.5 shadow-2xl transition-all duration-200 origin-bottom-right">
+            
+            <!-- Selector de Malla -->
+            <div class="mb-3">
+                <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block mb-1.5">Vista de Malla</span>
+                <div class="grid grid-cols-3 gap-1 bg-slate-950/75 p-1 rounded-xl border border-slate-800">
+                    <button id="btn-hybrid" class="py-1.5 rounded-lg text-[11px] font-semibold bg-sky-500 text-slate-950 transition">Híbrida</button>
+                    <button id="btn-solid" class="py-1.5 rounded-lg text-[11px] font-semibold text-slate-300 hover:text-white transition">Sólida</button>
+                    <button id="btn-wire" class="py-1.5 rounded-lg text-[11px] font-semibold text-slate-300 hover:text-white transition">Wireframe</button>
+                </div>
+            </div>
+
+            <!-- Deslizador de Curvatura -->
+            <div class="mb-2.5">
+                <div class="flex justify-between text-[11px] mb-1">
+                    <span class="text-slate-300">Curvatura</span>
+                    <span id="val-curvature" class="font-mono text-sky-400 font-semibold">0.48</span>
+                </div>
+                <input id="slider-curvature" type="range" min="0.05" max="1.20" step="0.01" value="0.48" class="w-full">
+            </div>
+
+            <!-- Deslizador de Ancho del Anillo (%) -->
+            <div class="mb-3">
+                <div class="flex justify-between text-[11px] mb-1">
+                    <span class="text-slate-300">Franja Exterior</span>
+                    <span id="val-rim" class="font-mono text-emerald-400 font-semibold">10%</span>
+                </div>
+                <input id="slider-rim" type="range" min="2" max="100" step="1" value="10" class="w-full">
+            </div>
+
+            <!-- Botón de Auto-Giro -->
+            <button id="btn-rotate" class="w-full py-2 px-3 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-xs font-semibold text-white border border-slate-600/50 transition flex items-center justify-center gap-2">
+                <span id="rotate-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span id="rotate-label">Auto-Giro: Activo</span>
+            </button>
+        </div>
+
+        <!-- Botón píldora para ocultar / mostrar los controles -->
+        <button id="btn-toggle-ui" class="bg-slate-900/85 hover:bg-slate-800 backdrop-blur-md text-slate-100 border border-slate-700/70 rounded-full px-4 py-2 text-xs font-semibold shadow-xl flex items-center gap-2 transition">
+            <svg id="icon-sliders" class="w-3.5 h-3.5 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path>
+            </svg>
+            <span id="toggle-text">Ocultar controles</span>
+        </button>
+    </div>
+
+    <script>
+        /**
+         * Visualización 3D interactiva del borde exterior (10%) de un paraboloide hiperbólico
+         * Ecuación: z = k * (x^2 - y^2)
+         */
+        let scene, camera, renderer, controls;
+        let rimGroup, solidMesh, wireMesh;
+        let autoRotate = true;
+        let uiVisible = true;
+
+        const params = {
+            outerRadius: 2.3,
+            rimPercentage: 10,
+            curvature: 0.48,
+            thickness: 0.032,
+            radialSegments: 16,
+            angularSegments: 200,
+            viewMode: 'hybrid'
+        };
+
+        /**
+         * Genera la geometría 3D cerrada con espesor de la cinta hiperbólica
+         */
+        function buildPringleRimGeometry() {
+            const R_out = params.outerRadius;
+            const R_in = R_out * (1 - params.rimPercentage / 100);
+            const rSegs = params.radialSegments;
+            const tSegs = params.angularSegments;
+            const halfThick = params.thickness / 2;
+            const k = params.curvature;
+
+            const positions = [];
+            const indices = [];
+            const colors = [];
+
+            const colorCrest = new THREE.Color(0x38bdf8);   // Azul cielo brillante
+            const colorValley = new THREE.Color(0x6366f1);  // Índigo profundo
+            const colorRim = new THREE.Color(0x34d399);     // Esmeralda en el filo exterior
+
+            const getZ = (x, y) => k * (x * x - y * y) * 0.36;
+
+            for (let layer = 0; layer < 2; layer++) {
+                const zOffset = layer === 0 ? halfThick : -halfThick;
+
+                for (let i = 0; i <= rSegs; i++) {
+                    const u = i / rSegs;
+                    const r = R_in + u * (R_out - R_in);
+
+                    for (let j = 0; j <= tSegs; j++) {
+                        const v = j / tSegs;
+                        const theta = v * Math.PI * 2;
+
+                        const x = r * Math.cos(theta);
+                        const y = r * Math.sin(theta);
+                        const zBase = getZ(x, y);
+
+                        positions.push(x, zBase + zOffset, y);
+
+                        const normH = Math.tanh(zBase * 1.25) * 0.5 + 0.5;
+                        const c = colorValley.clone().lerp(colorCrest, normH);
+                        if (u > 0.85) {
+                            c.lerp(colorRim, (u - 0.85) * 4.5);
+                        }
+                        colors.push(c.r, c.g, c.b);
+                    }
+                }
+            }
+
+            const stride = tSegs + 1;
+            const layerVertexCount = (rSegs + 1) * (tSegs + 1);
+
+            // Cara superior
+            for (let i = 0; i < rSegs; i++) {
+                for (let j = 0; j < tSegs; j++) {
+                    const a = i * stride + j;
+                    const b = (i + 1) * stride + j;
+                    const c = (i + 1) * stride + (j + 1);
+                    const d = i * stride + (j + 1);
+                    indices.push(a, d, b, b, d, c);
+                }
+            }
+
+            // Cara inferior
+            for (let i = 0; i < rSegs; i++) {
+                for (let j = 0; j < tSegs; j++) {
+                    const a = layerVertexCount + i * stride + j;
+                    const b = layerVertexCount + (i + 1) * stride + j;
+                    const c = layerVertexCount + (i + 1) * stride + (j + 1);
+                    const d = layerVertexCount + i * stride + (j + 1);
+                    indices.push(a, b, d, b, c, d);
+                }
+            }
+
+            // Borde interior
+            for (let j = 0; j < tSegs; j++) {
+                const topA = j;
+                const topB = j + 1;
+                const botA = layerVertexCount + j;
+                const botB = layerVertexCount + j + 1;
+                indices.push(topA, botA, topB, topB, botA, botB);
+            }
+
+            // Borde exterior
+            const outerOffset = rSegs * stride;
+            for (let j = 0; j < tSegs; j++) {
+                const topA = outerOffset + j;
+                const topB = outerOffset + j + 1;
+                const botA = layerVertexCount + outerOffset + j;
+                const botB = layerVertexCount + outerOffset + j + 1;
+                indices.push(topA, topB, botA, topB, botB, botA);
+            }
+
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            geometry.setIndex(indices);
+            geometry.computeVertexNormals();
+
+            return geometry;
+        }
+
+        /**
+         * Reconstruye la malla cuando cambian los parámetros
+         */
+        function updateRimMesh() {
+            if (solidMesh) {
+                rimGroup.remove(solidMesh);
+                solidMesh.geometry.dispose();
+            }
+            if (wireMesh) {
+                rimGroup.remove(wireMesh);
+                wireMesh.geometry.dispose();
+            }
+
+            const geometry = buildPringleRimGeometry();
+
+            const solidMaterial = new THREE.MeshStandardMaterial({
+                vertexColors: true,
+                roughness: 0.22,
+                metalness: 0.35,
+                side: THREE.DoubleSide,
+                polygonOffset: true,
+                polygonOffsetFactor: 1,
+                polygonOffsetUnits: 1
+            });
+
+            solidMesh = new THREE.Mesh(geometry, solidMaterial);
+
+            const wireMaterial = new THREE.MeshBasicMaterial({
+                color: 0xe0f2fe,
+                wireframe: true,
+                transparent: true,
+                opacity: 0.22
+            });
+
+            wireMesh = new THREE.Mesh(geometry, wireMaterial);
+
+            rimGroup.add(solidMesh);
+            rimGroup.add(wireMesh);
+
+            applyViewMode();
+        }
+
+        function applyViewMode() {
+            if (!solidMesh || !wireMesh) return;
+            if (params.viewMode === 'solid') {
+                solidMesh.visible = true;
+                wireMesh.visible = false;
+            } else if (params.viewMode === 'wire') {
+                solidMesh.visible = false;
+                wireMesh.visible = true;
+                wireMesh.material.opacity = 0.85;
+                wireMesh.material.color.setHex(0x38bdf8);
+            } else {
+                solidMesh.visible = true;
+                wireMesh.visible = true;
+                wireMesh.material.opacity = 0.20;
+                wireMesh.material.color.setHex(0xffffff);
+            }
+        }
+
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x060911);
+
+            camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(0, 3.4, 5.2);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.25;
+            container.appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.target.set(0, 0, 0);
+            controls.minDistance = 1.5;
+            controls.maxDistance = 14;
+
+            // Iluminación de estudio limpia
+            const ambient = new THREE.AmbientLight(0x94a3b8, 0.65);
+            scene.add(ambient);
+
+            const keyLight = new THREE.DirectionalLight(0xffffff, 1.4);
+            keyLight.position.set(5, 8, 6);
+            scene.add(keyLight);
+
+            const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.0);
+            rimLight.position.set(-6, -4, -5);
+            scene.add(rimLight);
+
+            const fillLight = new THREE.PointLight(0x818cf8, 0.8, 16);
+            fillLight.position.set(0, 4, -5);
+            scene.add(fillLight);
+
+            rimGroup = new THREE.Group();
+            // Inclinación inicial sutil para apreciar de inmediato las crestas y valles
+            rimGroup.rotation.x = 0.18;
+            scene.add(rimGroup);
+
+            updateRimMesh();
+            setupUI();
+
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function setupUI() {
+            const modeButtons = {
+                hybrid: document.getElementById('btn-hybrid'),
+                solid: document.getElementById('btn-solid'),
+                wire: document.getElementById('btn-wire')
+            };
+
+            Object.entries(modeButtons).forEach(([mode, btn]) => {
+                btn.addEventListener('click', () => {
+                    params.viewMode = mode;
+                    Object.values(modeButtons).forEach(b => {
+                        b.className = 'py-1.5 rounded-lg text-[11px] font-semibold text-slate-300 hover:text-white transition';
+                    });
+                    btn.className = 'py-1.5 rounded-lg text-[11px] font-semibold bg-sky-500 text-slate-950 transition';
+                    applyViewMode();
+                });
+            });
+
+            const sliderCurv = document.getElementById('slider-curvature');
+            const valCurv = document.getElementById('val-curvature');
+            sliderCurv.addEventListener('input', (e) => {
+                params.curvature = parseFloat(e.target.value);
+                valCurv.textContent = params.curvature.toFixed(2);
+                updateRimMesh();
+            });
+
+            const sliderRim = document.getElementById('slider-rim');
+            const valRim = document.getElementById('val-rim');
+            sliderRim.addEventListener('input', (e) => {
+                params.rimPercentage = parseInt(e.target.value, 10);
+                valRim.textContent = `${params.rimPercentage}%`;
+                updateRimMesh();
+            });
+
+            const btnRotate = document.getElementById('btn-rotate');
+            const rotateDot = document.getElementById('rotate-dot');
+            const rotateLabel = document.getElementById('rotate-label');
+            btnRotate.addEventListener('click', () => {
+                autoRotate = !autoRotate;
+                rotateDot.className = autoRotate
+                    ? 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse'
+                    : 'w-2 h-2 rounded-full bg-slate-500';
+                rotateLabel.textContent = autoRotate ? 'Auto-Giro: Activo' : 'Auto-Giro: Pausado';
+            });
+
+            const btnToggle = document.getElementById('btn-toggle-ui');
+            const panel = document.getElementById('controls-panel');
+            const toggleText = document.getElementById('toggle-text');
+            btnToggle.addEventListener('click', () => {
+                uiVisible = !uiVisible;
+                if (uiVisible) {
+                    panel.classList.remove('hidden');
+                    toggleText.textContent = 'Ocultar controles';
+                } else {
+                    panel.classList.add('hidden');
+                    toggleText.textContent = 'Controles';
+                }
+            });
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if (autoRotate && rimGroup) {
+                rimGroup.rotation.y += 0.006;
+            }
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function () {
+            init();
+            animate();
+        };
+    </script>
+</body>
+</html>
+```
